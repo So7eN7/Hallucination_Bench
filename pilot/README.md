@@ -1,5 +1,53 @@
 # First audit · controlled color claims
 
+## Start here for Qwen on Windows
+
+Run inside pilot using PowerShell. Use Python 3.11 or 3.12. Start the
+Ollama desktop app before running the local vision test.
+
+    python -m unittest -v
+    python probe.py toy
+    nvidia-smi
+    ollama --version
+    ollama pull qwen2.5vl:3b
+    python probe.py ollama
+    ollama ps
+
+The first two Python commands work offline. The Ollama probe sends four
+generated PNGs and a fixed prompt to 127.0.0.1:11434 using Python's standard
+library. Check PROCESSOR in ollama ps while the model is loaded. A refused
+connection means you should check that the app is running on the default port.
+
+The claim is “The top-left square is red.” Both bottom squares are blue.
+
+| Case | Top left | Top right | Expected |
+| --- | --- | --- | --- |
+| original | red | blue | yes |
+| target | blue | blue | no |
+| control | red | red | yes |
+| swap | blue | red | no |
+
+Original and swap have the same colors in different positions. If Qwen
+answers yes for both, it may respond to red anywhere. More examples would
+be needed to establish that pattern. The control changes only the other
+square, so the correct answer should stay the same.
+
+Each run replaces probe_<backend>.json. Save a copy before repeating a run
+you want to keep. Ollama returns free-text answers. We preserve them as
+written because they do not supply the three forced scores of Eq. 3.
+
+For numerical measurements, run the GPU setup below after unloading Ollama.
+The Transformers model is a separate download. Its precision and chat template
+may differ from Ollama's, so compare interventions within each backend.
+
+For scored runs, the output contains mean token log scores in yes, no,
+uncertain order and the Eq. 3 margin. Each color drop is original margin
+minus edited margin. The adjusted contrast subtracts the control drop from
+the target drop. This tests color changes with a known answer. The gray
+replacement experiment below implements the repeated edits in Eq. 5.
+
+## Repeated gray replacements
+
 Run from the pilot directory in your activated Python 3.11 or 3.12 environment.
 
     python -m unittest -v
@@ -33,9 +81,14 @@ to isolate verifier behavior. No benchmark accuracy can be inferred.
 
 Use a CUDA-enabled PyTorch build compatible with your driver. Example for CUDA 12.6
 
+    ollama stop qwen2.5vl:3b
     python -m pip install torch==2.7.1 torchvision==0.22.1 --index-url https://download.pytorch.org/whl/cu126
     python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
     python -m pip install transformers==4.53.3 accelerate pillow
+    python probe.py qwen
+
+Inspect the four margins first (12 forward passes). Then run the full pilot.
+
     python audit.py --qwen > qwen.json
 
 Proceed only if CUDA reports True. First run downloads several GB of weights.
